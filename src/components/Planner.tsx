@@ -1,0 +1,432 @@
+"use client";
+
+import { useState, useMemo, useCallback } from "react";
+import dynamic from "next/dynamic";
+import { savedPlaces, categoryStyle, catEmoji, catLabel } from "@/data/savedPlaces";
+import type { AgentResult, AgentLog, DayPlan } from "@/lib/agent";
+import type { SurveyData } from "@/components/Survey";
+import { exportItineraryPdf } from "@/lib/exportPdf";
+import { startBgm, stopBgm } from "@/lib/sound";
+
+const FukuokaMap = dynamic(
+  () => import("@/components/FukuokaMap").then((m) => m.FukuokaMap),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="grid h-full w-full place-items-center" style={{ background: "#F7F4EE" }}>
+        <span className="text-[14px] font-medium" style={{ color: "#656962" }}>지도 불러오는 중</span>
+      </div>
+    ),
+  }
+);
+
+const MAX_DAYS = 5;
+
+const P = {
+  bg: "#F7F4EE",
+  surface: "#FFFEFC",
+  ink: "#252723",
+  sub: "#656962",
+  mute: "#9A9890",
+  border: "#E4E1D9",
+  btn: "#303C35",
+  btnHover: "#1F2A23",
+  selected: "#E8EEE7",
+  apricot: "#F3E0D4",
+  white: "#ffffff",
+} as const;
+
+type PlannerProps = {
+  survey: SurveyData;
+  onResetSurvey: () => void;
+};
+
+export function Planner({ survey, onResetSurvey }: PlannerProps) {
+  const [days, setDays] = useState(survey.days);
+  const [day, setDay] = useState(1);
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<AgentResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [showLogs, setShowLogs] = useState(false);
+  const [bgmOn, setBgmOn] = useState(false);
+  const [mobileView, setMobileView] = useState<"itinerary" | "map">("itinerary");
+
+  const toggleBgm = useCallback(() => {
+    if (bgmOn) { stopBgm(); setBgmOn(false); }
+    else { startBgm(); setBgmOn(true); }
+  }, [bgmOn]);
+
+  const pins = useMemo(() => {
+    const dayPlan = result?.itinerary?.find((d: DayPlan) => d.day === day);
+    if (dayPlan?.places?.length) {
+      return dayPlan.places.map((p, i) => ({
+        name: p.name, lat: p.lat, lng: p.lng,
+        emoji: catEmoji(p.category),
+        kind: p.description ?? catLabel(p.category),
+        order: i + 1,
+      }));
+    }
+    return savedPlaces.map((p, i) => ({
+      name: p.name, lat: p.lat, lng: p.lng,
+      emoji: categoryStyle[p.category].emoji,
+      kind: p.kind, order: i + 1,
+    }));
+  }, [result, day]);
+
+  const handleGenerate = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          days, travelers: survey.travelers, budget: survey.budget,
+          interests: survey.interests, foodStyle: survey.foodStyle,
+          onsenIncluded: survey.onsenIncluded, customRequest: survey.customRequest,
+          savedPlaces: savedPlaces.map((p) => ({
+            name: p.name, lat: p.lat, lng: p.lng, category: p.category, kind: p.kind,
+          })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "에이전트 오류");
+      setResult(data);
+      setDay(1);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "알 수 없는 오류");
+    } finally {
+      setLoading(false);
+    }
+  }, [days, survey]);
+
+  const currentDayPlan = result?.itinerary?.find((d: DayPlan) => d.day === day);
+  const rate = result?.exchangeRate?.krwPerJpy;
+
+  const budgetLabel: Record<string, string> = {
+    "under-50": "50만 원 이하", "50-80": "50~80만 원",
+    "80-120": "80~120만 원", "unknown": "미정",
+  };
+
+  return (
+    <div data-screen="planner" className="flex min-h-screen flex-col" style={{ background: P.bg, color: P.ink, fontFamily: "'Gowun Dodum', 'Pretendard Variable', Pretendard, 'Noto Sans KR', system-ui, sans-serif" }}>
+
+      {/* ── 헤더 ── */}
+      <header className="sticky top-0 z-30 backdrop-blur-md" style={{ background: `${P.surface}ee`, borderBottom: `1px solid ${P.border}` }}>
+        <div className="mx-auto flex h-[60px] max-w-[1440px] items-center gap-4 px-6 lg:px-8">
+          <span className="text-[17px] tracking-tight" style={{ color: P.ink, fontWeight: 400 }}>✈ ClickTrip</span>
+          <span className="hidden text-[13px] sm:block" style={{ color: P.mute }}>·</span>
+          <span className="hidden text-[13px] sm:block" style={{ color: P.sub }}>
+            {days - 1}박 {days}일 · {survey.travelers}명 · {budgetLabel[survey.budget] || survey.budget}
+          </span>
+
+          <div className="ml-auto flex items-center gap-2.5">
+            <select
+              value={days}
+              onChange={(e) => { const n = Number(e.target.value); setDays(n); setDay((d) => Math.min(d, n)); }}
+              className="h-10 cursor-pointer rounded-xl border px-3 text-[14px] font-semibold transition focus:outline-none"
+              style={{ borderColor: P.border, background: P.surface, color: P.ink }}
+              aria-label="여행 일수"
+            >
+              {Array.from({ length: MAX_DAYS }, (_, i) => i + 1).map((n) => (
+                <option key={n} value={n}>{n === 1 ? "당일치기" : `${n - 1}박 ${n}일`}</option>
+              ))}
+            </select>
+
+            <button
+              onClick={toggleBgm}
+              className="flex h-10 w-10 items-center justify-center rounded-xl border text-[16px] transition"
+              style={{ borderColor: P.border, background: P.surface }}
+              aria-label={bgmOn ? "BGM 끄기" : "BGM 켜기"}
+            >
+              {bgmOn ? "🔊" : "🔇"}
+            </button>
+
+            <button
+              onClick={onResetSurvey}
+              className="hidden text-[14px] transition hover:underline sm:block"
+              style={{ color: P.sub }}
+            >
+              다시 고르기
+            </button>
+
+            <button
+              onClick={handleGenerate}
+              disabled={loading}
+              className="inline-flex h-[48px] shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-4 text-[14px] font-semibold transition disabled:opacity-40 sm:gap-2.5 sm:px-6 sm:text-[16px]"
+              style={{ background: P.btn, color: P.white }}
+              onMouseEnter={(e) => { if (!loading) (e.currentTarget.style.background = P.btnHover); }}
+              onMouseLeave={(e) => { (e.currentTarget.style.background = P.btn); }}
+            >
+              {loading ? (
+                <>
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                  <span className="hidden sm:inline">짜는 중…</span>
+                  <span className="sm:hidden">…</span>
+                </>
+              ) : "일정 짜기"}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* ── 에러 ── */}
+      {error && (
+        <div className="flex items-center gap-2 px-6 py-3 text-[14px] font-medium lg:px-8" style={{ background: "#FEF0EE", color: "#B4432E", borderBottom: `1px solid ${P.border}` }}>
+          <span className="h-2 w-2 rounded-full" style={{ background: "#B4432E" }} />
+          {error}
+          <button onClick={handleGenerate} className="ml-auto rounded-lg px-3 py-1 text-[13px] font-semibold transition" style={{ background: "#B4432E", color: P.white }}>다시 시도</button>
+        </div>
+      )}
+
+      {/* ── 소개 ── */}
+      <div className="mx-auto w-full max-w-[1440px] px-6 pb-2 pt-8 lg:px-8">
+        <h1 className="text-[28px] leading-tight lg:text-[36px]" style={{ color: P.ink, fontWeight: 400 }}>✈ 우리의 후쿠오카</h1>
+        <p className="mt-1.5 text-[15px] leading-relaxed lg:text-[16px]" style={{ color: P.sub }}>
+          {survey.interests.slice(0, 3).join(" · ") || "취향"} 위주로 {survey.travelers}명이서 {days - 1}박 {days}일
+          {rate ? ` — ¥1 ≈ ₩${rate.toFixed(0)}` : ""}
+        </p>
+      </div>
+
+      {/* ── 날짜 탭 ── */}
+      <div className="mx-auto w-full max-w-[1440px] px-6 lg:px-8">
+        <div className="flex gap-1 overflow-x-auto border-b py-1" style={{ borderColor: P.border }}>
+          {Array.from({ length: days }, (_, i) => i + 1).map((n) => {
+            const active = day === n;
+            return (
+              <button
+                key={n}
+                onClick={() => setDay(n)}
+                className="relative shrink-0 px-4 py-2.5 text-[16px] font-semibold transition"
+                style={{ color: active ? P.ink : P.mute }}
+                aria-pressed={active}
+              >
+                {n}일차
+                {active && <span className="absolute bottom-0 left-2 right-2 h-[2px] rounded-full" style={{ background: P.ink }} />}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* ── 모바일 일정/지도 전환 ── */}
+      <div className="mx-auto flex w-full max-w-[1440px] gap-1 px-6 pt-3 lg:hidden">
+        {(["itinerary", "map"] as const).map((v) => (
+          <button
+            key={v}
+            onClick={() => setMobileView(v)}
+            className="flex-1 rounded-xl py-2.5 text-center text-[15px] font-semibold transition"
+            style={{
+              background: mobileView === v ? P.selected : "transparent",
+              color: mobileView === v ? P.ink : P.mute,
+            }}
+          >
+            {v === "itinerary" ? "일정" : "지도"}
+          </button>
+        ))}
+      </div>
+
+      {/* ── 메인 ── */}
+      <main className="mx-auto flex w-full max-w-[1440px] flex-1 gap-6 px-6 py-6 lg:px-8" style={{ minHeight: 0 }}>
+
+        {/* 왼쪽: 지도 */}
+        <section
+          className={`w-full lg:sticky lg:top-[68px] lg:h-[calc(100vh-68px-48px)] lg:w-[45%] ${mobileView === "itinerary" ? "hidden lg:block" : ""}`}
+          style={{ minHeight: mobileView === "map" ? "60vh" : undefined }}
+        >
+          <div className="h-full min-h-[400px] overflow-hidden rounded-2xl" style={{ border: `1px solid ${P.border}` }}>
+            <FukuokaMap pins={pins} day={day} />
+          </div>
+        </section>
+
+        {/* 오른쪽: 일정 패널 */}
+        <section
+          className={`w-full flex-shrink-0 lg:w-[55%] ${mobileView === "map" ? "hidden lg:block" : ""}`}
+          style={{ minWidth: 0 }}
+        >
+          {/* 로딩 */}
+          {loading && (
+            <div className="flex flex-col items-center gap-4 py-16">
+              <div className="flex gap-2">
+                {[0, 1, 2].map((i) => (
+                  <span key={i} className="h-2 w-2 animate-pulse rounded-full" style={{ background: P.btn, animationDelay: `${i * 180}ms` }} />
+                ))}
+              </div>
+              <p className="text-[16px]" style={{ color: P.sub }}>맛집 뒤지고 날씨 보는 중… 🍜🌤</p>
+              <p className="text-[14px]" style={{ color: P.mute }}>한 10~30초 걸려요, 조금만!</p>
+            </div>
+          )}
+
+          {/* 빈 상태 */}
+          {!loading && !currentDayPlan && (
+            <div className="py-8">
+              <h2 className="text-[22px] leading-snug lg:text-[26px]" style={{ color: P.ink, fontWeight: 400 }}>아직 아무 데도 안 갔어!</h2>
+              <p className="mt-2 text-[16px] leading-relaxed" style={{ color: P.sub }}>
+                아래 저장한 곳들을 보고, 버튼을 눌러서 하루를 채워봐요 ☺
+              </p>
+              <button
+                onClick={handleGenerate}
+                disabled={loading}
+                className="mt-5 inline-flex h-[48px] items-center gap-2 rounded-2xl px-6 text-[15px] transition disabled:opacity-40"
+                style={{ background: P.btn, color: P.white }}
+                onMouseEnter={(e) => { if (!loading) (e.currentTarget.style.background = P.btnHover); }}
+                onMouseLeave={(e) => { (e.currentTarget.style.background = P.btn); }}
+              >
+                🗺 일정 만들기
+              </button>
+
+              {/* 저장한 장소 (빈 상태에서도 보임) */}
+              {renderSavedPlaces()}
+            </div>
+          )}
+
+          {/* 일정 카드 */}
+          {!loading && currentDayPlan && (
+            <div className="pb-8">
+              <div className="flex items-baseline justify-between pb-3">
+                <h2 className="text-[22px]" style={{ color: P.ink, fontWeight: 400 }}>
+                  {day}일차
+                  {currentDayPlan.weather && (
+                    <span className="ml-2 text-[14px]" style={{ color: P.sub }}>
+                      {currentDayPlan.weather.description} {currentDayPlan.weather.tempMin}~{currentDayPlan.weather.tempMax}°C
+                    </span>
+                  )}
+                </h2>
+                <span className="text-[13px]" style={{ color: P.mute }}>{currentDayPlan.places.length}곳</span>
+              </div>
+
+              {/* 타임라인 */}
+              <div className="relative">
+                {/* 세로 선 */}
+                <div className="absolute left-[19px] top-0 bottom-0 w-[2px]" style={{ background: P.border }} />
+
+                {currentDayPlan.places.map((place, i) => (
+                  <div key={i} className="relative flex gap-5 pb-6 last:pb-0">
+                    {/* 순서 원 */}
+                    <div className="relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[14px]" style={{ background: P.selected }}>
+                      {catEmoji(place.category)}
+                    </div>
+
+                    {/* 카드 */}
+                    <div className="min-w-0 flex-1 rounded-2xl p-4 transition hover:shadow-sm" style={{ background: P.surface, border: `1px solid ${P.border}` }}>
+                      <div className="flex items-center gap-2">
+                        <span className="rounded-full px-2.5 py-0.5 text-[12px]" style={{ background: P.apricot, color: "#8B5E3C" }}>
+                          {catLabel(place.category)}
+                        </span>
+                        {place.timeSlot && (
+                          <span className="text-[13px]" style={{ color: P.sub }}>{place.timeSlot}</span>
+                        )}
+                      </div>
+
+                      <h3 className="mt-1.5 text-[18px] leading-snug" style={{ color: P.ink, fontWeight: 400 }}>{place.name}</h3>
+                      <p className="mt-1 text-[15px] leading-relaxed" style={{ color: P.sub }}>{place.description}</p>
+
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        {place.estimatedCost && (
+                          <span className="text-[13px]" style={{ color: P.ink }}>
+                            💰 {place.estimatedCost}
+                          </span>
+                        )}
+                        {place.source && (
+                          <span className="text-[12px]" style={{ color: P.mute }}>{place.source}</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* 저장한 장소 */}
+              {renderSavedPlaces()}
+
+              {/* PDF + 로그 */}
+              <div className="mt-8 flex flex-col gap-4">
+                {result?.itinerary && result.itinerary.length > 0 && (
+                  <button
+                    onClick={() => exportItineraryPdf(result, `${days - 1}박 ${days}일 후쿠오카 여행`)}
+                    className="flex h-[48px] w-full items-center justify-center gap-2.5 rounded-xl border text-[15px] font-semibold transition"
+                    style={{ borderColor: P.border, color: P.sub, background: P.surface }}
+                  >
+                    <svg width="18" height="18" viewBox="0 0 16 16" fill="none"><path d="M8 1v10m0 0L4.5 7.5M8 11l3.5-3.5M2 13h12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                    PDF로 일정표 다운로드
+                  </button>
+                )}
+
+                {result?.logs && result.logs.length > 0 && (
+                  <div className="rounded-2xl p-4" style={{ background: P.surface, border: `1px solid ${P.border}` }}>
+                    <button onClick={() => setShowLogs((v) => !v)} className="flex w-full items-center justify-between">
+                      <span className="text-[14px] font-semibold" style={{ color: P.sub }}>에이전트 로그</span>
+                      <span className="text-[13px]" style={{ color: P.mute }}>
+                        {result.logs.length}번 호출 · {(result.totalDurationMs / 1000).toFixed(1)}초
+                        <span className="ml-1.5">{showLogs ? "−" : "+"}</span>
+                      </span>
+                    </button>
+                    {showLogs && (
+                      <ul className="mt-3 space-y-2">
+                        {result.logs.map((log: AgentLog, i: number) => (
+                          <li key={i} className="rounded-xl px-3.5 py-2.5" style={{ background: P.bg }}>
+                            <div className="flex items-center justify-between">
+                              <span className="text-[13px] font-bold" style={{ color: P.ink }}>{log.tool}</span>
+                              <span className="text-[12px]" style={{ color: P.mute }}>{log.durationMs}ms</span>
+                            </div>
+                            <p className="mt-1 break-all text-[13px] leading-relaxed" style={{ color: P.sub }}>
+                              {log.output.slice(0, 160)}{log.output.length > 160 ? "…" : ""}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </section>
+
+      </main>
+    </div>
+  );
+
+  function renderSavedPlaces() {
+    return (
+      <div className="mt-8">
+        <div className="flex items-baseline justify-between pb-3" style={{ borderBottom: `1px solid ${P.border}` }}>
+          <h3 className="text-[15px]" style={{ color: P.ink, fontWeight: 400 }}>📌 내가 저장한 곳</h3>
+          <span className="text-[14px]" style={{ color: P.mute }}>{savedPlaces.length}곳</span>
+        </div>
+        <ul className="mt-1">
+          {savedPlaces.map((p) => (
+            <li key={p.name} className="flex items-start gap-3.5 py-4" style={{ borderBottom: `1px solid ${P.border}22` }}>
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[18px]" style={{ background: P.selected }}>
+                {categoryStyle[p.category].emoji}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[16px] font-semibold" style={{ color: P.ink }}>
+                  {p.name}
+                  <span className="ml-2 font-normal" style={{ color: P.sub }}>· {p.kind}</span>
+                </p>
+                {p.videoPrice && (
+                  <p className="mt-0.5 text-[14px]" style={{ color: P.sub }}>
+                    {p.videoPrice}{p.memo ? ` · ${p.memo}` : ""}
+                  </p>
+                )}
+                {p.priceWarning && (
+                  <p className="mt-1 text-[14px] font-medium" style={{ color: "#B4432E" }}>⚠ {p.priceWarning}</p>
+                )}
+              </div>
+              <span
+                className="shrink-0 rounded-lg px-2.5 py-1 text-[12px] font-semibold"
+                style={{
+                  background: p.placeId ? "#E8EEE7" : P.bg,
+                  color: p.placeId ? "#5A6B50" : P.mute,
+                }}
+              >
+                {p.placeId ? "확인됨" : "확인 전"}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
+}

@@ -1,0 +1,207 @@
+﻿@import "tailwindcss";
+
+@theme inline {
+  /* ── Warm paper / cabin earth ── */
+  --color-canvas: #f7f1e8;
+  --color-shell: #efe7db;
+  --color-surface: #ffffff;
+  --color-ink: #1c1b1a;
+  --color-stone: #4a4741;
+  --color-ash: #838280;
+  --color-mute: #a8a5a0;
+  --color-hairline: #e1dcd3;
+
+  --color-espresso: #2a211c;
+  --color-clay: #6b443d;
+  --color-clay-soft: #f0e2da;
+  --color-brass: #af751b;
+  --color-brass-soft: #e8d3ae;
+  --color-sage: #7b886d;
+  --color-error: #b4432e;
+
+  --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui,
+    "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  --font-serif: Fraunces, "Noto Serif KR", Georgia, serif;
+  --font-mono: var(--font-mono-code), ui-monospace, SFMono-Regular, monospace;
+
+  --shadow-card: 0 1px 2px rgba(42, 33, 28, 0.04), 0 16px 40px -16px rgba(42, 33, 28, 0.18);
+  --shadow-lift: 0 2px 6px rgba(42, 33, 28, 0.05), 0 32px 70px -24px rgba(42, 33, 28, 0.26);
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--color-brass-soft);
+  color: var(--color-espresso);
+}
+
+/* ── type helpers ── */
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+.display {
+  font-family: var(--font-serif);
+  font-weight: 300;
+  letter-spacing: -0.015em;
+}
+
+/* ── map (MapLibre + OpenFreeMap) ── */
+.ct-map .maplibregl-ctrl-attrib {
+  background: rgba(247, 241, 232, 0.86) !important;
+  color: var(--color-ash) !important;
+  font-size: 9px !important;
+}
+.ct-map .maplibregl-ctrl-attrib a {
+  color: var(--color-clay) !important;
+}
+.ct-map .maplibregl-ctrl-logo {
+  display: none !important;
+}
+.ct-map .maplibregl-popup-content {
+  border-radius: 14px;
+  padding: 10px 14px;
+  box-shadow: var(--shadow-lift);
+  background: var(--color-surface);
+}
+.ct-map .maplibregl-popup-tip {
+  border-top-color: var(--color-surface) !important;
+  border-bottom-color: var(--color-surface) !important;
+}
+
+/* 지도 핀: 흰 원 + 이모지 + 순번 */
+.ct-pin {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  background: #fff;
+  border: 1px solid rgba(42, 33, 28, 0.07);
+  box-shadow: 0 2px 8px rgba(42, 33, 28, 0.24), 0 1px 2px rgba(42, 33, 28, 0.12);
+  cursor: pointer;
+}
+.ct-pin-emoji {
+  font-size: 15px;
+  line-height: 1;
+}
+.ct-pin-num {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 9999px;
+  background: var(--color-espresso);
+  color: var(--color-canvas);
+  font-family: var(--font-mono);
+  font-size: 8px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid #fff;
+}
+.ct-label {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--color-stone);
+  white-space: nowrap;
+  text-shadow: 0 1px 0 var(--color-canvas), 0 0 6px var(--color-canvas);
+}
+
+/* 공항·역 등 고정 기준점 */
+.ct-place {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px 3px 6px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(42, 33, 28, 0.1);
+  box-shadow: 0 2px 10px rgba(42, 33, 28, 0.18);
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--color-ink);
+  white-space: nowrap;
+  transform: translateX(6px);
+}
+.ct-place-emoji {
+  font-size: 11px;
+  line-height: 1;
+}
+.ct-label-lg {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--color-clay);
+  white-space: nowrap;
+  text-shadow: 0 1px 0 var(--color-canvas), 0 0 8px var(--color-canvas);
+}
+
+/* ── motion ── */
+@keyframes rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-rise { animation: rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* 3D 이륙: 창문이 카메라를 향해 부풀다가 빛으로 사라진다 */
+@keyframes flap-through {
+  0% { transform: translate3d(-50%, -50%, 0) scale(1); opacity: 1; filter: blur(0); }
+  45% { transform: translate3d(-50%, -50%, 90px) scale(1.7); opacity: 0.9; }
+  72% { transform: translate3d(-50%, -50%, 320px) scale(2.6); opacity: 0; filter: blur(10px); }
+  100% { transform: translate3d(-50%, -50%, 420px) scale(2.9); opacity: 0; filter: blur(14px); }
+}
+.flight-window { animation: flap-through 1.4s cubic-bezier(0.35, 0, 0.3, 1) forwards; }
+
+/* 구름이 카메라를 스쳐 지나간다 */
+@keyframes cloud-rush {
+  0% { transform: translate3d(0, 0, -900px) scale(0.6); opacity: 0; }
+  25% { opacity: 0.85; }
+  100% { transform: translate3d(0, 0, 700px) scale(2.2); opacity: 0; }
+}
+.flight-cloud { animation: cloud-rush var(--dur, 2.4s) linear var(--delay, 0s) forwards; }
+
+/* 지평선(땅)이 다가온다 */
+@keyframes land-rise {
+  0% { transform: translate3d(0, 22vh, -700px); opacity: 0; }
+  40% { opacity: 1; }
+  100% { transform: translate3d(0, 0, 0); opacity: 1; }
+}
+.flight-land { animation: land-rise 2.8s cubic-bezier(0.4, 0, 0.3, 1) forwards; }
+
+@keyframes plane-cross {
+  0% { transform: translate3d(-34vw, 46vh, -200px) rotate(-13deg) scale(0.5); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translate3d(30vw, -34vh, 500px) rotate(-13deg) scale(1.5); opacity: 0; }
+}
+.flight-plane { animation: plane-cross 2.6s cubic-bezier(0.4, 0, 0.5, 1) 0.15s forwards; }
+
+@keyframes veil-out {
+  0%, 70% { opacity: 0; }
+  92%, 100% { opacity: 1; }
+}
+.flight-veil { animation: veil-out 2.9s ease-in forwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  .flight-window, .flight-cloud, .flight-land, .flight-plane, .animate-rise {
+    animation-duration: 0.01s !important;
+    animation-delay: 0s !important;
+  }
+}
