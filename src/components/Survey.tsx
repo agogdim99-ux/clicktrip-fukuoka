@@ -44,14 +44,14 @@ const INTEREST_OPTIONS = [
 ];
 
 const FOOD_OPTIONS = [
-  { value: "라멘", label: "라멘", img: "https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=400&h=300&fit=crop", alt: "하카타 라멘" },
-  { value: "스시", label: "스시", img: "https://images.unsplash.com/photo-1579871494447-9811cf80d66c?w=400&h=300&fit=crop", alt: "스시" },
-  { value: "야키토리", label: "야키토리", img: "https://images.unsplash.com/photo-1529692236671-f1f6cf9683ba?w=400&h=300&fit=crop", alt: "야키토리" },
+  { value: "라멘", label: "라멘", img: "https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=400&h=300&fit=crop", alt: "하카타 돈코츠 라멘" },
+  { value: "스시", label: "스시", img: "https://images.unsplash.com/photo-1579871494447-9811cf80d66c?w=400&h=300&fit=crop", alt: "신선한 스시" },
+  { value: "야키토리", label: "야키토리", img: "https://images.unsplash.com/photo-1529692236671-f1f6cf9683ba?w=400&h=300&fit=crop", alt: "숯불 야키토리 꼬치" },
   { value: "디저트", label: "디저트", img: "https://images.unsplash.com/photo-1563805042-7684c019e1cb?w=400&h=300&fit=crop", alt: "일본 디저트" },
-  { value: "이자카야", label: "이자카야", img: "https://images.unsplash.com/photo-1554797589-7241bb691973?w=400&h=300&fit=crop", alt: "이자카야" },
-  { value: "편의점·마트", label: "편의점·마트", img: "https://images.unsplash.com/photo-1604719312566-8912e9227c6a?w=400&h=300&fit=crop", alt: "편의점" },
-  { value: "모츠나베", label: "모츠나베", img: "https://images.unsplash.com/photo-1534422298391-e4f8c172dddb?w=400&h=300&fit=crop", alt: "나베" },
-  { value: "야타이", label: "야타이", img: "https://images.unsplash.com/photo-1551632436-cbf8dd35adfa?w=400&h=300&fit=crop", alt: "야타이 포장마차" },
+  { value: "이자카야", label: "이자카야", img: "https://images.unsplash.com/photo-1554797589-7241bb691973?w=400&h=300&fit=crop", alt: "이자카야 술집" },
+  { value: "편의점·마트", label: "편의점·마트", img: "https://images.unsplash.com/photo-1604719312566-8912e9227c6a?w=400&h=300&fit=crop", alt: "일본 편의점·마트" },
+  { value: "모츠나베", label: "모츠나베", img: "https://images.unsplash.com/photo-1534422298391-e4f8c172dddb?w=400&h=300&fit=crop", alt: "뜨끈한 모츠나베" },
+  { value: "야타이", label: "야타이", img: "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=400&h=300&fit=crop", alt: "야타이 포장마차 거리" },
 ];
 
 const STEP_LABELS = ["여행의 시작", "좋아하는 순간", "먹고 싶은 맛", "나만의 바람"];
