@@ -14,8 +14,8 @@ const FukuokaMap = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="grid h-full w-full place-items-center" style={{ background: "#F7F4EE" }}>
-        <span className="text-[14px] font-medium" style={{ color: "#656962" }}>지도 불러오는 중</span>
+      <div className="grid h-full w-full place-items-center" style={{ background: "#F5F2EC" }}>
+        <span className="text-[14px] font-medium" style={{ color: "#676B6D" }}>지도 불러오는 중</span>
       </div>
     ),
   }
@@ -24,19 +24,19 @@ const FukuokaMap = dynamic(
 const MAX_DAYS = 5;
 
 const P = {
-  bg: "#FAFAFA",
+  bg: "#F5F2EC",
   surface: "#FFFFFF",
-  ink: "#1A1A1A",
-  sub: "#6B7280",
-  mute: "#9CA3AF",
-  border: "#E5E7EB",
-  btn: "#1F2937",
-  btnHover: "#111827",
-  selected: "#EFF6FF",
-  accent: "#3B82F6",
-  accentLight: "#DBEAFE",
-  apricot: "#FEF3C7",
-  white: "#ffffff",
+  ink: "#252A2D",
+  sub: "#676B6D",
+  mute: "#9A9C9E",
+  border: "#DED9D1",
+  btn: "#243746",
+  btnHover: "#1B2B37",
+  selected: "#E9EEF1",
+  accent: "#243746",
+  accentLight: "#E9EEF1",
+  apricot: "#F5F2EC",
+  white: "#FFFFFF",
 } as const;
 
 type PlannerProps = {

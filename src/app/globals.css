@@ -1,23 +1,30 @@
 ﻿@import "tailwindcss";
 
 @theme inline {
-  /* ── Warm paper / cabin earth ── */
-  --color-canvas: #f7f1e8;
-  --color-shell: #efe7db;
-  --color-surface: #ffffff;
-  --color-ink: #1c1b1a;
-  --color-stone: #4a4741;
-  --color-ash: #838280;
-  --color-mute: #a8a5a0;
-  --color-hairline: #e1dcd3;
+  /* ── Oatmeal + Ink Navy + Stone ── */
+  --color-canvas: #F5F2EC;
+  --color-shell: #EDE9E1;
+  --color-surface: #FFFFFF;
+  --color-ink: #252A2D;
+  --color-stone: #676B6D;
+  --color-ash: #676B6D;
+  --color-mute: #9A9C9E;
+  --color-hairline: #DED9D1;
 
-  --color-espresso: #2a211c;
-  --color-clay: #6b443d;
-  --color-clay-soft: #f0e2da;
-  --color-brass: #af751b;
-  --color-brass-soft: #e8d3ae;
-  --color-sage: #7b886d;
+  --color-espresso: #243746;
+  --color-clay: #243746;
+  --color-clay-soft: #E9EEF1;
+  --color-brass: #243746;
+  --color-brass-soft: #E9EEF1;
+  --color-sage: #676B6D;
   --color-error: #b4432e;
+
+  --color-navy: #243746;
+  --color-navy-hover: #1B2B37;
+  --color-oatmeal: #F5F2EC;
+  --color-stone-border: #D8D1C6;
+  --color-selected-bg: #E9EEF1;
+  --color-cabin-dark: #243746;
 
   --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui,
     "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
