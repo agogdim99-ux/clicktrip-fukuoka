@@ -151,10 +151,12 @@ export function FukuokaMap({ pins = [], day = 1, variant = "full" }: Props) {
         el.className = "ct-pin";
         el.innerHTML = `<span class="ct-pin-emoji">${pin.emoji}</span><span class="ct-pin-num">${pin.order ?? i + 1}</span>`;
 
+        const gmapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(pin.name)}&center=${pin.lat},${pin.lng}`;
         const popup = new Popup({ offset: 22, closeButton: false, closeOnClick: true }).setHTML(
           `<div style="font-family:'Pretendard Variable',system-ui,sans-serif">
              <strong style="font-size:13px;color:#1c1b1a">${pin.name}</strong>
              <br/><span style="color:#838280;font-size:11px">${pin.kind}</span>
+             <br/><a href="${gmapsUrl}" target="_blank" rel="noopener" style="color:#1A73E8;font-size:11px;font-weight:600;text-decoration:none">📍 구글 지도에서 보기</a>
            </div>`
         );
 

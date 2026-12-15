@@ -7,6 +7,7 @@ import type { AgentResult, AgentLog, DayPlan } from "@/lib/agent";
 import type { SurveyData } from "@/components/Survey";
 import { exportItineraryPdf } from "@/lib/exportPdf";
 import { startBgm, stopBgm } from "@/lib/sound";
+import { FlightTicket } from "@/components/FlightTicket";
 
 const FukuokaMap = dynamic(
   () => import("@/components/FukuokaMap").then((m) => m.FukuokaMap),
@@ -51,6 +52,8 @@ export function Planner({ survey, onResetSurvey }: PlannerProps) {
   const [bgmOn, setBgmOn] = useState(false);
   const [mobileView, setMobileView] = useState<"itinerary" | "map">("itinerary");
   const [shareMsg, setShareMsg] = useState<string | null>(null);
+  const [showFlight, setShowFlight] = useState(false);
+  const [selectedPlace, setSelectedPlace] = useState<number | null>(null);
 
   // URL에서 공유된 일정 데이터 불러오기
   useEffect(() => {
@@ -142,6 +145,10 @@ export function Planner({ survey, onResetSurvey }: PlannerProps) {
     }
   }, [days, survey]);
 
+  const openGoogleMaps = useCallback((name: string, lat: number, lng: number) => {
+    window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(name)}&query_place_id=&center=${lat},${lng}`, "_blank");
+  }, []);
+
   const currentDayPlan = result?.itinerary?.find((d: DayPlan) => d.day === day);
   const rate = result?.exchangeRate?.krwPerJpy;
 
@@ -174,6 +181,16 @@ export function Planner({ survey, onResetSurvey }: PlannerProps) {
                 <option key={n} value={n}>{n === 1 ? "당일치기" : `${n - 1}박 ${n}일`}</option>
               ))}
             </select>
+
+            <button
+              onClick={() => setShowFlight(true)}
+              className="flex h-10 w-10 items-center justify-center rounded-xl border text-[16px] transition hover:shadow-sm"
+              style={{ borderColor: P.border, background: P.surface }}
+              aria-label="항공편 보기"
+              title="내 항공편"
+            >
+              ✈️
+            </button>
 
             <button
               onClick={toggleBgm}
@@ -339,53 +356,81 @@ export function Planner({ survey, onResetSurvey }: PlannerProps) {
 
               {/* 타임라인 */}
               <div className="relative">
-                {/* 세로 선 */}
-                <div className="absolute left-[19px] top-0 bottom-0 w-[2px]" style={{ background: P.border }} />
+                {currentDayPlan.places.map((place, i) => {
+                  const isSelected = selectedPlace === i;
+                  const costJpy = (place as unknown as { costJpy?: number }).costJpy;
+                  return (
+                    <div key={i}>
+                      {/* 장소 간 이동 표시 */}
+                      {i > 0 && (
+                        <div className="flex items-center gap-2 py-2 pl-4">
+                          <div className="h-[20px] w-[1px]" style={{ background: P.border }} />
+                          <span className="text-[12px]" style={{ color: P.mute }}>↓</span>
+                        </div>
+                      )}
 
-                {currentDayPlan.places.map((place, i) => (
-                  <div key={i} className="relative flex gap-5 pb-6 last:pb-0">
-                    {/* 순서 원 */}
-                    <div className="relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[14px]" style={{ background: P.selected }}>
-                      {catEmoji(place.category)}
-                    </div>
+                      {/* 카드 */}
+                      <div
+                        className="cursor-pointer rounded-2xl p-4 transition-all"
+                        style={{
+                          background: isSelected ? P.selected : P.surface,
+                          border: `1.5px solid ${isSelected ? "#7A8F74" : P.border}`,
+                          boxShadow: isSelected ? "0 2px 12px rgba(0,0,0,0.06)" : "none",
+                        }}
+                        onClick={() => setSelectedPlace(isSelected ? null : i)}
+                      >
+                        {/* 상단: 번호 + 카테고리 + 시간 */}
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="flex h-7 w-7 items-center justify-center rounded-full text-[13px] font-bold"
+                            style={{ background: P.btn, color: P.white }}
+                          >
+                            {i + 1}
+                          </span>
+                          <span className="rounded-full px-2.5 py-0.5 text-[12px] font-semibold" style={{ background: P.apricot, color: "#8B5E3C" }}>
+                            {catLabel(place.category)}
+                          </span>
+                          {place.timeSlot && (
+                            <span className="ml-auto text-[13px] font-medium" style={{ color: P.sub }}>{place.timeSlot}</span>
+                          )}
+                        </div>
 
-                    {/* 카드 */}
-                    <div className="min-w-0 flex-1 rounded-2xl p-4 transition hover:shadow-sm" style={{ background: P.surface, border: `1px solid ${P.border}` }}>
-                      <div className="flex items-center gap-2">
-                        <span className="rounded-full px-2.5 py-0.5 text-[12px]" style={{ background: P.apricot, color: "#8B5E3C" }}>
-                          {catLabel(place.category)}
-                        </span>
-                        {place.timeSlot && (
-                          <span className="text-[13px]" style={{ color: P.sub }}>{place.timeSlot}</span>
-                        )}
-                      </div>
+                        {/* 장소명 */}
+                        <h3 className="mt-2 text-[18px] leading-snug" style={{ color: P.ink, fontWeight: 600 }}>
+                          {catEmoji(place.category)} {place.name}
+                        </h3>
 
-                      <h3 className="mt-1.5 text-[18px] leading-snug" style={{ color: P.ink, fontWeight: 400 }}>{place.name}</h3>
-                      <p className="mt-1 text-[15px] leading-relaxed" style={{ color: P.sub }}>{place.description}</p>
+                        {/* 설명 */}
+                        <p className="mt-1.5 text-[14px] leading-relaxed" style={{ color: P.sub }}>{place.description}</p>
 
-                      <div className="mt-2 flex flex-wrap items-center gap-2">
-                        {(() => {
-                          const costJpy = (place as unknown as { costJpy?: number }).costJpy;
-                          if (costJpy && rate) {
-                            const krw = Math.round(costJpy * rate);
-                            return (
-                              <span className="text-[13px] font-semibold" style={{ color: costJpy >= 15000 ? "#B4432E" : P.ink }}>
-                                💰 ¥{costJpy.toLocaleString()} (₩{krw.toLocaleString()})
+                        {/* 비용 + 구글맵 버튼 */}
+                        <div className="mt-3 flex items-center justify-between">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {costJpy && rate ? (
+                              <span className="rounded-lg px-2 py-0.5 text-[13px] font-bold" style={{
+                                background: costJpy >= 15000 ? "#FEF0EE" : P.bg,
+                                color: costJpy >= 15000 ? "#B4432E" : P.ink,
+                              }}>
+                                ¥{costJpy.toLocaleString()} (₩{Math.round(costJpy * rate).toLocaleString()})
                               </span>
-                            );
-                          }
-                          if (place.estimatedCost) {
-                            return <span className="text-[13px]" style={{ color: P.ink }}>💰 {place.estimatedCost}</span>;
-                          }
-                          return null;
-                        })()}
-                        {place.source && (
-                          <span className="text-[12px]" style={{ color: P.mute }}>{place.source}</span>
-                        )}
+                            ) : place.estimatedCost ? (
+                              <span className="text-[13px]" style={{ color: P.ink }}>{place.estimatedCost}</span>
+                            ) : null}
+                          </div>
+
+                          <button
+                            onClick={(e) => { e.stopPropagation(); openGoogleMaps(place.name, place.lat, place.lng); }}
+                            className="flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[12px] font-semibold transition hover:opacity-80"
+                            style={{ background: "#E8F0FE", color: "#1A73E8" }}
+                            title="구글 지도에서 보기"
+                          >
+                            📍 지도
+                          </button>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               {/* 저장한 장소 */}
@@ -452,6 +497,9 @@ export function Planner({ survey, onResetSurvey }: PlannerProps) {
         </section>
 
       </main>
+
+      {/* 비행기표 모달 */}
+      <FlightTicket open={showFlight} onClose={() => setShowFlight(false)} />
     </div>
   );
 
