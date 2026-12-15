@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useCallback, useEffect } from "react";
 import dynamic from "next/dynamic";
-import { savedPlaces, categoryStyle, catEmoji, catLabel } from "@/data/savedPlaces";
+import { savedPlaces, categoryStyle, catEmoji, catLabel, catTagStyle } from "@/data/savedPlaces";
 import type { AgentResult, AgentLog, DayPlan, AlternativePlace } from "@/lib/agent";
 import type { SurveyData } from "@/components/Survey";
 import { exportItineraryPdf } from "@/lib/exportPdf";
@@ -389,8 +389,8 @@ export function Planner({ survey, onResetSurvey }: PlannerProps) {
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-2">
-                                <span className="rounded px-1.5 py-0.5 text-[11px] font-semibold" style={{ background: P.apricot, color: "#92400E" }}>
-                                  {catLabel(place.category)}
+                                <span className="rounded-full px-2.5 py-1 text-xs font-bold" style={{ background: catTagStyle(place.category).bg, color: catTagStyle(place.category).color, border: `1.5px solid ${catTagStyle(place.category).color}30` }}>
+                                  {catTagStyle(place.category).emoji} {catLabel(place.category)}
                                 </span>
                                 {place.timeSlot && (
                                   <span className="text-[11px]" style={{ color: P.mute }}>{place.timeSlot}</span>

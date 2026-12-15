@@ -86,7 +86,7 @@ const SYSTEM_PROMPT = `당신은 후쿠오카 여행 일정을 짜주는 에이�
 - 모든 장소에 예상 비용(엔화 숫자)을 costJpy로 표시
 - 각 장소의 description에 왜 유명한지, 뭐가 맛있는지, 추천 메뉴 등 2~3문장으로 상세히 적기
 - 편의점(세븐일레븐, 패밀리마트, 로손) 추천 간식이나 마트 쇼핑 팁도 description에 넣기
-- **각 장소마다 근처 대안 5곳을 alternatives 배열에 포함** (같은 카테고리의 인근 장소, 각각 name/lat/lng/category/description/costJpy 포함)
+- **각 장소마다 근처 대안 3곳을 alternatives 배열에 포함** (같은 카테고리의 인근 장소, 각각 name/lat/lng/category/description(1문장)/costJpy 포함)
 
 도구를 사용해서:
 1. 먼저 날씨를 확인하세요
@@ -131,7 +131,7 @@ async function callGemini(
   const body = {
     system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
     contents: messages,
-    generationConfig: { temperature: 0.7, maxOutputTokens: 16384 },
+    generationConfig: { temperature: 0.7, maxOutputTokens: 32768 },
   };
 
   for (const model of GEMINI_MODELS) {
@@ -282,7 +282,7 @@ ${savedInfo}
 위 데이터를 바탕으로 ${prefs.days}일 여행 일정을 JSON으로 만들어주세요.
 반드시 아래 형식의 JSON만 출력하세요 (다른 텍스트 없이):
 
-{"itinerary":[{"day":1,"title":"1일차 제목","places":[{"name":"장소명","lat":33.59,"lng":130.40,"time":"12:00","category":"food","timeSlot":"12:00~13:30","description":"이 가게는 돈코츠 라멘이 유명해요. 차슈가 입에서 녹고 면은 하카타식 가는 면. 카에다마(면 추가) 무료! 지하철 하카타역에서 도보 5분.","costJpy":1000,"alternatives":[{"name":"대안장소1","lat":33.59,"lng":130.41,"category":"food","description":"비슷한 라멘집","costJpy":900},{"name":"대안장소2","lat":33.59,"lng":130.40,"category":"food","description":"우동 맛집","costJpy":800}]}]}]}
+{"itinerary":[{"day":1,"title":"1일차 제목","places":[{"name":"장소명","lat":33.59,"lng":130.40,"time":"12:00","category":"food","timeSlot":"12:00~13:30","description":"이 가게는 돈코츠 라멘이 유명해요. 차슈가 입에서 녹고 면은 하카타식 가는 면. 카에다마(면 추가) 무료! 지하철 하카타역에서 도보 5분.","costJpy":1000,"alternatives":[{"name":"대안1","lat":33.59,"lng":130.41,"category":"food","description":"비슷한 집","costJpy":900},{"name":"대안2","lat":33.59,"lng":130.40,"category":"food","description":"다른 집","costJpy":800},{"name":"대안3","lat":33.58,"lng":130.40,"category":"food","description":"또 다른 집","costJpy":850}]}]}]}
 
 중요 규칙:
 - **하루에 반드시 최소 8곳, 가능하면 9~10곳 배치** (적으면 안 됨! 아침/오전/점심/오후/저녁/야식까지 빈틈없이)
@@ -291,7 +291,7 @@ ${savedInfo}
 - 비 오는 날은 실내 위주
 - 도보 20분 넘으면 대중교통 추천을 description에 적기
 - 사용자가 저장한 맛집은 우선 배치
-- category는 food, dessert, shopping, tourism, temple, nature 중 하나
+- category는 반드시 영어로: food, dessert, cafe, izakaya, shopping, tourism, temple, museum, nature, onsen, lodging 중 하나 (한국어 금지)
 - description은 반드시 2~3문장으로 상세하게 (추천 메뉴, 왜 유명한지, 교통편)
 - timeSlot은 "12:00~13:30" 형식으로 반드시 포함
 - costJpy는 반드시 숫자로 (1인 기준 예상 비용)`;
@@ -338,6 +338,23 @@ ${savedInfo}
         }
       } catch (e) {
         logs.push({ step: 2, tool: "json_parse", input: {}, output: `파싱 실패: ${String(e).slice(0, 200)}`, durationMs: 0 });
+        // 잘린 JSON 복구 시도: 닫히지 않은 괄호를 채워봄
+        const truncated = jsonMatch[0];
+        const repaired = repairTruncatedJson(truncated);
+        if (repaired) {
+          try {
+            const parsed2 = JSON.parse(repaired);
+            if (Array.isArray(parsed2.itinerary) && parsed2.itinerary.length > 0) {
+              logs.push({ step: 2, tool: "json_repair", input: {}, output: `복구 성공: ${parsed2.itinerary.length}일`, durationMs: 0 });
+              return {
+                itinerary: parsed2.itinerary,
+                logs,
+                totalDurationMs: Date.now() - startTime,
+                exchangeRate: dataByTool["get_exchange_rate"] as AgentResult["exchangeRate"],
+              };
+            }
+          } catch { /* 복구도 실패 */ }
+        }
       }
     }
 
@@ -367,4 +384,33 @@ ${savedInfo}
     logs,
     totalDurationMs: Date.now() - startTime,
   };
+}
+
+function repairTruncatedJson(json: string): string | null {
+  // 마지막으로 완전한 day 객체까지 잘라서 닫아준다
+  const dayMatches = [...json.matchAll(/"day"\s*:\s*\d+/g)];
+  if (dayMatches.length < 2) return null;
+
+  // 마지막 day 시작 전까지만 사용 (마지막 day가 잘렸을 가능성)
+  const lastDayStart = dayMatches[dayMatches.length - 1].index!;
+  // 마지막 day 이전의 '}' 찾기
+  let cutPoint = json.lastIndexOf("}", lastDayStart);
+  if (cutPoint < 0) return null;
+
+  let trimmed = json.slice(0, cutPoint + 1);
+
+  // 열린 괄호 세기
+  let braces = 0, brackets = 0;
+  for (const ch of trimmed) {
+    if (ch === "{") braces++;
+    else if (ch === "}") braces--;
+    else if (ch === "[") brackets++;
+    else if (ch === "]") brackets--;
+  }
+
+  // 닫히지 않은 괄호를 채움
+  while (brackets > 0) { trimmed += "]"; brackets--; }
+  while (braces > 0) { trimmed += "}"; braces--; }
+
+  return trimmed;
 }

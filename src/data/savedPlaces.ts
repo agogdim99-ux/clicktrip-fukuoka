@@ -68,5 +68,33 @@ export const CATEGORY_LABEL: Record<string, string> = {
   lodging: "숙소",
 };
 
-export const catEmoji = (cat: string) => CATEGORY_EMOJI[cat] ?? "📍";
-export const catLabel = (cat: string) => CATEGORY_LABEL[cat] ?? cat;
+const KO_TO_EN: Record<string, string> = {
+  "맛집": "food", "음식": "food", "라멘": "food", "식당": "food",
+  "디저트": "dessert", "카페": "cafe", "이자카야": "izakaya",
+  "쇼핑": "shopping", "관광": "tourism", "관광명소": "tourism",
+  "신사": "temple", "전시": "museum", "자연": "nature",
+  "온천": "onsen", "숙소": "lodging",
+};
+
+export const catEmoji = (cat: string) => CATEGORY_EMOJI[KO_TO_EN[cat] ?? cat] ?? "📍";
+export const catLabel = (cat: string) => CATEGORY_LABEL[KO_TO_EN[cat] ?? cat] ?? cat;
+
+export const CATEGORY_TAG_STYLE: Record<string, { bg: string; color: string; emoji: string }> = {
+  food:       { bg: "#FEE2E2", color: "#B91C1C", emoji: "🍴" },
+  restaurant: { bg: "#FEE2E2", color: "#B91C1C", emoji: "🍴" },
+  dessert:    { bg: "#FFEDD5", color: "#C2410C", emoji: "🍰" },
+  cafe:       { bg: "#FEF3C7", color: "#92400E", emoji: "☕" },
+  izakaya:    { bg: "#FEF9C3", color: "#854D0E", emoji: "🍶" },
+  shopping:   { bg: "#DCFCE7", color: "#166534", emoji: "🛍️" },
+  tourism:    { bg: "#DBEAFE", color: "#1E40AF", emoji: "📸" },
+  temple:     { bg: "#E0E7FF", color: "#3730A3", emoji: "⛩️" },
+  museum:     { bg: "#F3E8FF", color: "#7E22CE", emoji: "🖼️" },
+  nature:     { bg: "#D1FAE5", color: "#065F46", emoji: "🌿" },
+  onsen:      { bg: "#FCE7F3", color: "#BE185D", emoji: "♨️" },
+  lodging:    { bg: "#EDE9FE", color: "#6D28D9", emoji: "🏨" },
+};
+
+export const catTagStyle = (cat: string) => {
+  const key = KO_TO_EN[cat] ?? cat;
+  return CATEGORY_TAG_STYLE[key] ?? { bg: "#E5E7EB", color: "#4B5563", emoji: "📍" };
+};
