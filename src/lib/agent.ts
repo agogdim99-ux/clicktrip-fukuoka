@@ -6,6 +6,15 @@ import { getExchangeRate, getExchangeRateSchema } from "./tools/getExchangeRate"
 
 // --- 타입 ---
 
+export type AlternativePlace = {
+  name: string;
+  lat: number;
+  lng: number;
+  category: string;
+  description: string;
+  costJpy?: number;
+};
+
 export type ItineraryPlace = {
   name: string;
   lat: number;
@@ -15,6 +24,7 @@ export type ItineraryPlace = {
   description: string;
   estimatedCost?: string;
   source: string;
+  alternatives?: AlternativePlace[];
 };
 
 export type DayPlan = {
@@ -65,7 +75,7 @@ const TOOLS_DECLARATION = [
 const SYSTEM_PROMPT = `당신은 후쿠오카 여행 일정을 짜주는 에이전트입니다.
 
 규칙:
-- **하루 최소 5곳, 가능하면 6~7곳** 배치 (맛집 2~3, 관광/쇼핑 2~3, 디저트/카페 1~2)
+- **하루 최소 8곳, 가능하면 9~10곳** 배치 (맛집 3~4, 관광/쇼핑 3~4, 디저트/카페 2~3)
 - 점심 12~15시, 저녁 18~23시 (2차 술집/야타이 포함), 아침은 카페나 시장
 - 도보 20~30분 넘으면 대중교통(지하철/버스) 추천, 어떤 노선인지 description에 적기
 - 비 오는 날은 실내 (쇼핑몰, 전시, 지하상가, 백화점 디파지카) 위주
@@ -76,6 +86,7 @@ const SYSTEM_PROMPT = `당신은 후쿠오카 여행 일정을 짜주는 에이�
 - 모든 장소에 예상 비용(엔화 숫자)을 costJpy로 표시
 - 각 장소의 description에 왜 유명한지, 뭐가 맛있는지, 추천 메뉴 등 2~3문장으로 상세히 적기
 - 편의점(세븐일레븐, 패밀리마트, 로손) 추천 간식이나 마트 쇼핑 팁도 description에 넣기
+- **각 장소마다 근처 대안 5곳을 alternatives 배열에 포함** (같은 카테고리의 인근 장소, 각각 name/lat/lng/category/description/costJpy 포함)
 
 도구를 사용해서:
 1. 먼저 날씨를 확인하세요
@@ -120,7 +131,7 @@ async function callGemini(
   const body = {
     system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
     contents: messages,
-    generationConfig: { temperature: 0.7, maxOutputTokens: 8192 },
+    generationConfig: { temperature: 0.7, maxOutputTokens: 16384 },
   };
 
   for (const model of GEMINI_MODELS) {
@@ -210,10 +221,10 @@ export async function runAgent(prefs: TripPreferences): Promise<AgentResult> {
   const toolCalls = [
     { name: "get_weather", fn: () => getWeather({ startDate, days: prefs.days }) },
     { name: "get_exchange_rate", fn: () => getExchangeRate() },
-    { name: "search_places_restaurant", fn: () => searchPlaces({ category: "restaurant", limit: 30 }) },
-    { name: "search_places_tourism", fn: () => searchPlaces({ category: "tourism", limit: 20 }) },
-    { name: "search_places_shopping", fn: () => searchPlaces({ category: "shopping", limit: 15 }) },
-    { name: "search_places_cafe", fn: () => searchPlaces({ category: "cafe", limit: 15 }) },
+    { name: "search_places_restaurant", fn: () => searchPlaces({ category: "restaurant", limit: 40 }) },
+    { name: "search_places_tourism", fn: () => searchPlaces({ category: "tourism", limit: 25 }) },
+    { name: "search_places_shopping", fn: () => searchPlaces({ category: "shopping", limit: 20 }) },
+    { name: "search_places_cafe", fn: () => searchPlaces({ category: "cafe", limit: 20 }) },
   ];
 
   const toolResults = await Promise.allSettled(
@@ -271,10 +282,10 @@ ${savedInfo}
 위 데이터를 바탕으로 ${prefs.days}일 여행 일정을 JSON으로 만들어주세요.
 반드시 아래 형식의 JSON만 출력하세요 (다른 텍스트 없이):
 
-{"itinerary":[{"day":1,"title":"1일차 제목","places":[{"name":"장소명","lat":33.59,"lng":130.40,"time":"12:00","category":"food","timeSlot":"12:00~13:30","description":"이 가게는 돈코츠 라멘이 유명해요. 차슈가 입에서 녹고 면은 하카타식 가는 면. 카에다마(면 추가) 무료! 지하철 하카타역에서 도보 5분.","costJpy":1000}]}]}
+{"itinerary":[{"day":1,"title":"1일차 제목","places":[{"name":"장소명","lat":33.59,"lng":130.40,"time":"12:00","category":"food","timeSlot":"12:00~13:30","description":"이 가게는 돈코츠 라멘이 유명해요. 차슈가 입에서 녹고 면은 하카타식 가는 면. 카에다마(면 추가) 무료! 지하철 하카타역에서 도보 5분.","costJpy":1000,"alternatives":[{"name":"대안장소1","lat":33.59,"lng":130.41,"category":"food","description":"비슷한 라멘집","costJpy":900},{"name":"대안장소2","lat":33.59,"lng":130.40,"category":"food","description":"우동 맛집","costJpy":800}]}]}]}
 
 중요 규칙:
-- **하루에 반드시 최소 5곳, 가능하면 6~7곳 배치** (적으면 안 됨!)
+- **하루에 반드시 최소 8곳, 가능하면 9~10곳 배치** (적으면 안 됨! 아침/오전/점심/오후/저녁/야식까지 빈틈없이)
 - 점심 12~15시, 저녁 18~23시, 아침/브런치 9~11시
 - 1일차는 공항 도착 후 점심부터, 마지막 날은 오전만 (공항 이동)
 - 비 오는 날은 실내 위주

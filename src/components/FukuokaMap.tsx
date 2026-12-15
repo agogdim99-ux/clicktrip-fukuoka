@@ -103,7 +103,7 @@ export function FukuokaMap({ pins = [], day = 1, variant = "full" }: Props) {
           id: "route-line",
           type: "line",
           source: "route",
-          paint: { "line-color": "#6b443d", "line-width": 1.4, "line-opacity": 0.5, "line-dasharray": [1, 4] },
+          paint: { "line-color": "#3B82F6", "line-width": 3, "line-opacity": 0.7, "line-dasharray": [2, 3] },
         });
         setReady(true);
       });
