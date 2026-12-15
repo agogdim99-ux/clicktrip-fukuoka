@@ -39,7 +39,7 @@ const INTEREST_OPTIONS = [
   { value: "야경", label: "야경", img: "https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?w=400&h=300&fit=crop", alt: "도시 야경" },
   { value: "전시·미디어아트", label: "전시·미디어아트", img: "https://images.unsplash.com/photo-1518998053901-5348d3961a04?w=400&h=300&fit=crop", alt: "미디어아트" },
   { value: "온천·휴식", label: "온천·휴식", img: "https://images.unsplash.com/photo-1545569341-9eb8b30979d9?w=400&h=260&fit=crop&crop=bottom", alt: "온천" },
-  { value: "자연·공원", label: "자연·공원", img: "https://images.unsplash.com/photo-1528164344885-47b1492b7382?w=400&h=300&fit=crop", alt: "일본 공원" },
+  { value: "자연·공원", label: "자연·공원", img: "https://images.unsplash.com/photo-1480796927426-f609979314bd?w=400&h=300&fit=crop", alt: "후쿠오카 자연 풍경" },
   { value: "야시장·축제", label: "야시장·축제", img: "https://images.unsplash.com/photo-1551632436-cbf8dd35adfa?w=400&h=300&fit=crop", alt: "야시장 풍경" },
 ];
 
