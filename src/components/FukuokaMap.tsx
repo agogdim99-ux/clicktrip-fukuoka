@@ -11,6 +11,7 @@ import {
   type StyleSpecification,
 } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { getPinDataUri } from "@/data/mapPinSvg";
 
 // Turbopack 번들 워커 대신 public에 복사해둔 워커를 쓴다
 setWorkerUrl("/maplibre-gl-worker.mjs");
@@ -22,6 +23,7 @@ export type Pin = {
   emoji: string;
   kind: string;
   order?: number;
+  category?: string;
 };
 
 type Props = {
@@ -149,7 +151,12 @@ export function FukuokaMap({ pins = [], day = 1, variant = "full" }: Props) {
       pins.forEach((pin, i) => {
         const el = document.createElement("div");
         el.className = "ct-pin";
-        el.innerHTML = `<span class="ct-pin-emoji">${pin.emoji}</span><span class="ct-pin-num">${pin.order ?? i + 1}</span>`;
+        if (pin.category) {
+          const pinUri = getPinDataUri(pin.category);
+          el.innerHTML = `<img src="${pinUri}" alt="${pin.emoji}" style="width:40px;height:50px;display:block;filter:drop-shadow(0 2px 3px rgba(0,0,0,0.15))"/><span class="ct-pin-num">${pin.order ?? i + 1}</span>`;
+        } else {
+          el.innerHTML = `<span class="ct-pin-emoji">${pin.emoji}</span><span class="ct-pin-num">${pin.order ?? i + 1}</span>`;
+        }
 
         const gmapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(pin.name)}&center=${pin.lat},${pin.lng}`;
         const popup = new Popup({ offset: 22, closeButton: false, closeOnClick: true }).setHTML(

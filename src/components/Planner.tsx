@@ -8,6 +8,13 @@ import type { SurveyData } from "@/components/Survey";
 import { exportItineraryPdf } from "@/lib/exportPdf";
 import { startBgm, stopBgm } from "@/lib/sound";
 import { FlightTicket } from "@/components/FlightTicket";
+import { AVATARS, getAvatarSvgDataUri } from "@/data/avatars";
+import {
+  createTrip, loadTrip, loadTripByToken, saveItinerary, savePlaceSwap,
+  subscribeToTrip, subscribePresence, getChanges,
+  getMyAvatar as getColabAvatar,
+  type Participant,
+} from "@/lib/collaboration";
 
 const FukuokaMap = dynamic(
   () => import("@/components/FukuokaMap").then((m) => m.FukuokaMap),
@@ -57,8 +64,86 @@ export function Planner({ survey, onResetSurvey }: PlannerProps) {
   const [showFlight, setShowFlight] = useState(false);
   const [selectedPlace, setSelectedPlace] = useState<number | null>(null);
   const [showAlternatives, setShowAlternatives] = useState<number | null>(null);
+  const [showSharePopup, setShowSharePopup] = useState(false);
+  const [shareCopied, setShareCopied] = useState<string | null>(null);
+  const [tripId, setTripId] = useState<string | null>(null);
+  const [shareToken, setShareToken] = useState<string | null>(null);
+  const [viewToken, setViewToken] = useState<string | null>(null);
+  const [participants, setParticipants] = useState<Participant[]>([]);
+  const [changes, setChanges] = useState<{ participant_name: string; action: string; detail: string; created_at: string }[]>([]);
+  const [showChanges, setShowChanges] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<"saved" | "saving" | "offline">("saved");
 
-  // URL에서 공유된 일정 데이터 불러오기
+  // Supabase 여행 초기화 + 실시간 구독
+  useEffect(() => {
+    let unsub1: (() => void) | null = null;
+    let unsub2: { unsubscribe: () => void; updateStatus: (s: string) => void } | null = null;
+
+    async function init() {
+      const params = new URLSearchParams(window.location.search);
+      const token = params.get("t");
+
+      let trip;
+      if (token) {
+        trip = await loadTripByToken(token);
+      }
+
+      if (!trip) {
+        // 로컬에 저장된 trip_id가 있으면 불러오기
+        const savedId = localStorage.getItem("ct-trip-id");
+        if (savedId) trip = await loadTrip(savedId);
+      }
+
+      if (!trip) {
+        // 새 여행 만들기
+        trip = await createTrip(survey);
+        localStorage.setItem("ct-trip-id", trip.id);
+      }
+
+      setTripId(trip.id);
+      setShareToken(trip.share_token);
+      setViewToken(trip.view_token);
+      localStorage.setItem("ct-trip-id", trip.id);
+
+      if (trip.itinerary) {
+        setResult(trip.itinerary as AgentResult);
+        setDay(1);
+      }
+
+      // 실시간 일정 구독
+      unsub1 = subscribeToTrip(trip.id, (newItinerary) => {
+        setResult(newItinerary);
+      });
+
+      // 실시간 접속자 구독
+      unsub2 = subscribePresence(trip.id, (ps) => {
+        setParticipants(ps);
+      });
+
+      // 변경 기록
+      const ch = await getChanges(trip.id);
+      setChanges(ch);
+    }
+
+    init().catch(() => {
+      // Supabase 연결 실패 시 로컬 모드로 동작
+      const avatar = getColabAvatar();
+      setParticipants([{
+        id: "local",
+        avatar,
+        isMe: true,
+        status: "오프라인",
+        lastSeen: Date.now(),
+      }]);
+    });
+
+    return () => {
+      unsub1?.();
+      unsub2?.unsubscribe();
+    };
+  }, [survey]);
+
+  // URL에서 공유된 일정 데이터 불러오기 (기존 호환)
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
@@ -112,12 +197,14 @@ export function Planner({ survey, onResetSurvey }: PlannerProps) {
         emoji: catEmoji(p.category),
         kind: p.description ?? catLabel(p.category),
         order: i + 1,
+        category: p.category,
       }));
     }
     return savedPlaces.map((p, i) => ({
       name: p.name, lat: p.lat, lng: p.lng,
       emoji: categoryStyle[p.category].emoji,
       kind: p.kind, order: i + 1,
+      category: p.category,
     }));
   }, [result, day]);
 
@@ -141,6 +228,16 @@ export function Planner({ survey, onResetSurvey }: PlannerProps) {
       if (!res.ok) throw new Error(data.error || "에이전트 오류");
       setResult(data);
       setDay(1);
+      // Supabase에 저장
+      if (tripId) {
+        setSaveStatus("saving");
+        try {
+          await saveItinerary(tripId, data);
+          const ch = await getChanges(tripId);
+          setChanges(ch);
+          setSaveStatus("saved");
+        } catch { setSaveStatus("offline"); }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "알 수 없는 오류");
     } finally {
@@ -165,9 +262,19 @@ export function Planner({ survey, onResetSurvey }: PlannerProps) {
       };
       return { ...d, places: newPlaces };
     });
-    setResult({ ...result, itinerary: newItinerary });
+    const updated = { ...result, itinerary: newItinerary };
+    setResult(updated);
     setShowAlternatives(null);
-  }, [result]);
+    // Supabase에 저장
+    if (tripId) {
+      const original = result.itinerary.find((d: DayPlan) => d.day === dayNum)?.places[placeIndex];
+      setSaveStatus("saving");
+      savePlaceSwap(tripId, dayNum, original?.name ?? "", alt.name, updated)
+        .then(() => getChanges(tripId))
+        .then((ch) => { setChanges(ch); setSaveStatus("saved"); })
+        .catch(() => setSaveStatus("offline"));
+    }
+  }, [result, tripId]);
 
   const openGoogleMaps = useCallback((name: string, lat: number, lng: number) => {
     window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(name)}&query_place_id=&center=${lat},${lng}`, "_blank");
@@ -187,16 +294,49 @@ export function Planner({ survey, onResetSurvey }: PlannerProps) {
       {/* ── 헤더 ── */}
       <header className="sticky top-0 z-30" style={{ background: P.white, borderBottom: `1px solid ${P.border}` }}>
         <div className="mx-auto flex h-[56px] max-w-[1440px] items-center px-5 lg:px-8">
+          {/* 왼쪽: 로고 + 여행 정보 */}
           <span className="text-[18px] font-bold tracking-tight" style={{ color: P.ink }}>clicktrip</span>
-          <span className="ml-3 hidden text-[13px] sm:block" style={{ color: P.sub }}>
-            후쿠오카 · {days - 1}박 {days}일 · {survey.travelers}명
-          </span>
+          <div className="ml-3 hidden items-center gap-2 sm:flex">
+            <span className="rounded-full px-3 py-1 text-[12px] font-medium" style={{ background: P.bg, color: P.sub, border: `1px solid ${P.border}` }}>
+              📍 후쿠오카 · {days - 1}박 {days}일 · {survey.travelers}명
+            </span>
+          </div>
 
-          <div className="ml-auto flex items-center gap-2">
+          {/* 중앙: 접속자 아바타 */}
+          <div className="ml-auto mr-3 flex items-center gap-1.5 lg:ml-6 lg:mr-auto">
+            <span className="mr-1 hidden text-[12px] font-medium lg:inline" style={{ color: P.sub }}>
+              👥 함께 보는 중 {participants.length || 1}
+            </span>
+            <div className="flex -space-x-1.5">
+              {(participants.length > 0 ? participants : [{ id: "me", avatar: AVATARS[0], isMe: true, status: "보는 중", lastSeen: 0 }]).slice(0, 5).map((p) => (
+                <div
+                  key={p.id}
+                  className="relative flex h-[30px] w-[30px] items-center justify-center rounded-full"
+                  style={{ border: `2px solid ${p.isMe ? p.avatar.color : P.white}`, background: P.white, zIndex: p.isMe ? 10 : 1 }}
+                  title={`${p.avatar.name}${p.isMe ? " (나)" : ""} · ${p.status}`}
+                >
+                  <img src={getAvatarSvgDataUri(p.avatar)} alt={p.avatar.name} className="h-6 w-6" />
+                  <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full" style={{ background: "#22C55E", border: `2px solid ${P.white}` }} />
+                </div>
+              ))}
+              {participants.length > 5 && (
+                <div className="flex h-[30px] w-[30px] items-center justify-center rounded-full text-[10px] font-bold" style={{ background: P.bg, color: P.sub, border: `2px solid ${P.white}` }}>
+                  +{participants.length - 5}
+                </div>
+              )}
+            </div>
+            {/* 저장 상태 */}
+            <span className="ml-1 hidden text-[11px] lg:inline" style={{ color: saveStatus === "saved" ? "#22C55E" : saveStatus === "saving" ? P.mute : "#DC2626" }}>
+              {saveStatus === "saved" ? "● 저장됨" : saveStatus === "saving" ? "○ 저장 중…" : "● 연결 끊김"}
+            </span>
+          </div>
+
+          {/* 오른쪽: 버튼들 */}
+          <div className="flex items-center gap-1.5">
             <select
               value={days}
               onChange={(e) => { const n = Number(e.target.value); setDays(n); setDay((d) => Math.min(d, n)); }}
-              className="h-9 cursor-pointer rounded-lg border px-2.5 text-[13px] font-medium transition focus:outline-none"
+              className="hidden h-9 cursor-pointer rounded-lg border px-2.5 text-[13px] font-medium transition focus:outline-none sm:block"
               style={{ borderColor: P.border, background: P.white, color: P.ink }}
               aria-label="여행 일수"
             >
@@ -205,9 +345,10 @@ export function Planner({ survey, onResetSurvey }: PlannerProps) {
               ))}
             </select>
 
+            <button onClick={() => setShowSharePopup(true)} className="flex h-9 items-center gap-1 rounded-lg border px-3 text-[13px] font-medium transition hover:bg-gray-50" style={{ borderColor: P.border, color: P.sub }} aria-label="공유하기">🔗 <span className="hidden sm:inline">공유하기</span></button>
             <button onClick={() => setShowFlight(true)} className="flex h-9 w-9 items-center justify-center rounded-lg border text-[14px] transition hover:bg-gray-50" style={{ borderColor: P.border }} aria-label="항공편 보기" title="내 항공편">✈️</button>
             <button onClick={toggleBgm} className="flex h-9 w-9 items-center justify-center rounded-lg border text-[14px] transition hover:bg-gray-50" style={{ borderColor: P.border }} aria-label={bgmOn ? "BGM 끄기" : "BGM 켜기"}>{bgmOn ? "🔊" : "🔇"}</button>
-            <button onClick={onResetSurvey} className="hidden text-[13px] transition hover:underline sm:block" style={{ color: P.sub }}>여행 조건 수정</button>
+            <button onClick={onResetSurvey} className="hidden text-[13px] transition hover:underline sm:block" style={{ color: P.sub }}>⚙ 여행 설정</button>
             <button
               onClick={handleGenerate}
               disabled={loading}
@@ -221,6 +362,65 @@ export function Planner({ survey, onResetSurvey }: PlannerProps) {
           </div>
         </div>
       </header>
+
+      {/* ── 공유 팝업 ── */}
+      {showSharePopup && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={() => setShowSharePopup(false)}>
+          <div className="mx-4 w-full max-w-[400px] rounded-2xl p-6" style={{ background: P.white }} onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-[18px] font-bold" style={{ color: P.ink }}>여행 공유하기</h3>
+              <button onClick={() => setShowSharePopup(false)} className="text-[20px]" style={{ color: P.mute }}>×</button>
+            </div>
+            <p className="text-[13px] mb-4" style={{ color: P.sub }}>편집 링크를 받은 사람은 일정을 수정할 수 있어요.</p>
+
+            <div className="space-y-2">
+              <button
+                onClick={async () => {
+                  const token = shareToken;
+                  if (!token) { setShareCopied("여행을 먼저 만들어주세요"); setTimeout(() => setShareCopied(null), 2000); return; }
+                  const url = `${window.location.origin}${window.location.pathname}?t=${token}`;
+                  try { await navigator.clipboard.writeText(url); } catch {}
+                  setShareCopied("편집 링크 복사 완료!");
+                  setTimeout(() => setShareCopied(null), 3000);
+                }}
+                className="flex w-full items-center gap-3 rounded-xl p-3 transition hover:bg-gray-50"
+                style={{ border: `1px solid ${P.border}` }}
+              >
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg text-[16px]" style={{ background: "#EFF6FF" }}>✏️</span>
+                <div className="text-left">
+                  <p className="text-[14px] font-semibold" style={{ color: P.ink }}>함께 수정할 수 있는 링크</p>
+                  <p className="text-[12px]" style={{ color: P.sub }}>친구도 일정을 바꿀 수 있어요</p>
+                </div>
+              </button>
+
+              <button
+                onClick={async () => {
+                  const token = viewToken;
+                  if (!token) { setShareCopied("여행을 먼저 만들어주세요"); setTimeout(() => setShareCopied(null), 2000); return; }
+                  const url = `${window.location.origin}${window.location.pathname}?t=${token}`;
+                  try { await navigator.clipboard.writeText(url); } catch {}
+                  setShareCopied("보기 전용 링크 복사 완료!");
+                  setTimeout(() => setShareCopied(null), 3000);
+                }}
+                className="flex w-full items-center gap-3 rounded-xl p-3 transition hover:bg-gray-50"
+                style={{ border: `1px solid ${P.border}` }}
+              >
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg text-[16px]" style={{ background: "#F0FDF4" }}>👁️</span>
+                <div className="text-left">
+                  <p className="text-[14px] font-semibold" style={{ color: P.ink }}>보기 전용 링크</p>
+                  <p className="text-[12px]" style={{ color: P.sub }}>일정만 볼 수 있어요</p>
+                </div>
+              </button>
+            </div>
+
+            {shareCopied && (
+              <div className="mt-3 rounded-lg py-2 text-center text-[13px] font-semibold" style={{ background: P.selected, color: P.accent }}>
+                {shareCopied}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* ── 에러 ── */}
       {error && (
@@ -522,6 +722,25 @@ export function Planner({ survey, onResetSurvey }: PlannerProps) {
                               <p className="mt-0.5 break-all text-[11px] leading-relaxed" style={{ color: P.sub }}>
                                 {log.output.slice(0, 160)}{log.output.length > 160 ? "…" : ""}
                               </p>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+                  {/* 변경 기록 */}
+                  {changes.length > 0 && (
+                    <div className="rounded-xl p-3" style={{ background: "#F9FAFB", border: `1px solid ${P.border}` }}>
+                      <button onClick={() => setShowChanges((v) => !v)} className="flex w-full items-center justify-between">
+                        <span className="text-[13px] font-semibold" style={{ color: P.sub }}>📝 변경 기록</span>
+                        <span className="text-[12px]" style={{ color: P.mute }}>{changes.length}건 {showChanges ? "▲" : "▼"}</span>
+                      </button>
+                      {showChanges && (
+                        <ul className="mt-2 space-y-1">
+                          {changes.slice(0, 10).map((c, i) => (
+                            <li key={i} className="text-[12px] py-1" style={{ color: P.sub, borderBottom: `1px solid ${P.border}20` }}>
+                              <span className="font-semibold" style={{ color: P.ink }}>{c.participant_name}</span>
+                              {" · "}{c.action}{c.detail ? ` · ${c.detail}` : ""}
                             </li>
                           ))}
                         </ul>
