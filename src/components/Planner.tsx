@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo, useCallback, useEffect } from "react";
 import dynamic from "next/dynamic";
 import { savedPlaces, categoryStyle, catEmoji, catLabel } from "@/data/savedPlaces";
 import type { AgentResult, AgentLog, DayPlan } from "@/lib/agent";
@@ -50,6 +50,48 @@ export function Planner({ survey, onResetSurvey }: PlannerProps) {
   const [showLogs, setShowLogs] = useState(false);
   const [bgmOn, setBgmOn] = useState(false);
   const [mobileView, setMobileView] = useState<"itinerary" | "map">("itinerary");
+  const [shareMsg, setShareMsg] = useState<string | null>(null);
+
+  // URL에서 공유된 일정 데이터 불러오기
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const shared = params.get("shared");
+    if (shared) {
+      try {
+        const data = JSON.parse(decodeURIComponent(atob(shared)));
+        if (data?.itinerary?.length) {
+          setResult(data);
+          setDay(1);
+          if (data.itinerary.length <= MAX_DAYS) setDays(data.itinerary.length);
+        }
+      } catch { /* 잘못된 공유 링크는 무시 */ }
+    }
+  }, []);
+
+  const handleShare = useCallback(async () => {
+    if (!result?.itinerary?.length) return;
+    try {
+      const payload = btoa(encodeURIComponent(JSON.stringify(result)));
+      const url = `${window.location.origin}${window.location.pathname}?shared=${payload}`;
+      try {
+        await navigator.clipboard.writeText(url);
+      } catch {
+        const ta = document.createElement("textarea");
+        ta.value = url;
+        ta.style.cssText = "position:fixed;opacity:0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
+      setShareMsg("링크 복사됨! 친구에게 보내세요 ✈");
+      setTimeout(() => setShareMsg(null), 3000);
+    } catch {
+      setShareMsg("링크가 너무 길어요. PDF로 공유해주세요.");
+      setTimeout(() => setShareMsg(null), 3000);
+    }
+  }, [result]);
 
   const toggleBgm = useCallback(() => {
     if (bgmOn) { stopBgm(); setBgmOn(false); }
@@ -322,11 +364,21 @@ export function Planner({ survey, onResetSurvey }: PlannerProps) {
                       <p className="mt-1 text-[15px] leading-relaxed" style={{ color: P.sub }}>{place.description}</p>
 
                       <div className="mt-2 flex flex-wrap items-center gap-2">
-                        {place.estimatedCost && (
-                          <span className="text-[13px]" style={{ color: P.ink }}>
-                            💰 {place.estimatedCost}
-                          </span>
-                        )}
+                        {(() => {
+                          const costJpy = (place as unknown as { costJpy?: number }).costJpy;
+                          if (costJpy && rate) {
+                            const krw = Math.round(costJpy * rate);
+                            return (
+                              <span className="text-[13px] font-semibold" style={{ color: costJpy >= 15000 ? "#B4432E" : P.ink }}>
+                                💰 ¥{costJpy.toLocaleString()} (₩{krw.toLocaleString()})
+                              </span>
+                            );
+                          }
+                          if (place.estimatedCost) {
+                            return <span className="text-[13px]" style={{ color: P.ink }}>💰 {place.estimatedCost}</span>;
+                          }
+                          return null;
+                        })()}
                         {place.source && (
                           <span className="text-[12px]" style={{ color: P.mute }}>{place.source}</span>
                         )}
@@ -339,17 +391,33 @@ export function Planner({ survey, onResetSurvey }: PlannerProps) {
               {/* 저장한 장소 */}
               {renderSavedPlaces()}
 
-              {/* PDF + 로그 */}
+              {/* PDF + 공유 + 로그 */}
               <div className="mt-8 flex flex-col gap-4">
                 {result?.itinerary && result.itinerary.length > 0 && (
-                  <button
-                    onClick={() => exportItineraryPdf(result, `${days - 1}박 ${days}일 후쿠오카 여행`)}
-                    className="flex h-[48px] w-full items-center justify-center gap-2.5 rounded-xl border text-[15px] font-semibold transition"
-                    style={{ borderColor: P.border, color: P.sub, background: P.surface }}
-                  >
-                    <svg width="18" height="18" viewBox="0 0 16 16" fill="none"><path d="M8 1v10m0 0L4.5 7.5M8 11l3.5-3.5M2 13h12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
-                    PDF로 일정표 다운로드
-                  </button>
+                  <div className="flex gap-3">
+                    <button
+                      onClick={() => exportItineraryPdf(result, `${days - 1}박 ${days}일 후쿠오카 여행`)}
+                      className="flex h-[48px] flex-1 items-center justify-center gap-2.5 rounded-xl border text-[15px] font-semibold transition"
+                      style={{ borderColor: P.border, color: P.sub, background: P.surface }}
+                    >
+                      📄 PDF 다운로드
+                    </button>
+                    <button
+                      onClick={handleShare}
+                      className="flex h-[48px] flex-1 items-center justify-center gap-2.5 rounded-xl text-[15px] font-semibold transition"
+                      style={{ background: P.btn, color: P.white }}
+                      onMouseEnter={(e) => { e.currentTarget.style.background = P.btnHover; }}
+                      onMouseLeave={(e) => { e.currentTarget.style.background = P.btn; }}
+                    >
+                      🔗 링크 공유
+                    </button>
+                  </div>
+                )}
+
+                {shareMsg && (
+                  <div className="rounded-xl px-4 py-3 text-center text-[14px] font-semibold" style={{ background: P.selected, color: "#5A6B50" }}>
+                    {shareMsg}
+                  </div>
                 )}
 
                 {result?.logs && result.logs.length > 0 && (

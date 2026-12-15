@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import dynamic from "next/dynamic";
 import { Landing } from "@/components/Landing";
 import { FlightScene } from "@/components/FlightScene";
@@ -15,9 +15,26 @@ const MapBackdrop = dynamic(
 
 type Phase = "landing" | "flight" | "survey" | "planner";
 
+const DEFAULT_SURVEY: SurveyData = {
+  days: 5, travelers: 2, budget: "80-120",
+  interests: ["맛집", "쇼핑", "관광명소"],
+  foodStyle: ["라멘", "야키토리"],
+  onsenIncluded: false, customRequest: "",
+};
+
 export default function Home() {
   const [phase, setPhase] = useState<Phase>("landing");
   const [surveyData, setSurveyData] = useState<SurveyData | null>(null);
+
+  // 공유 링크로 접속 시 바로 플래너로 이동
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("shared")) {
+      setSurveyData(DEFAULT_SURVEY);
+      setPhase("planner");
+    }
+  }, []);
 
   if (phase === "landing") {
     return <Landing onStart={() => setPhase("flight")} />;

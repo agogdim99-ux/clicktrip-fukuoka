@@ -65,14 +65,17 @@ const TOOLS_DECLARATION = [
 const SYSTEM_PROMPT = `당신은 후쿠오카 여행 일정을 짜주는 에이전트입니다.
 
 규칙:
-- 점심은 12~15시, 저녁은 18~23시 (2차 포함), 아침은 없음
-- 도보 20~30분 넘으면 대중교통 추천
-- 비 오는 날은 실내 (쇼핑몰, 전시, 지하상가) 위주
-- 1일차는 도착 후 식사 먼저 → 숙소
-- 하루 동선이 무리 없도록 가까운 곳끼리 묶기
-- 맛집, 디저트, 쇼핑, 관광명소, 전시, 야경을 균형 있게 배치
-- 사용자가 저장한 맛집을 최우선으로 배치
-- 모든 장소에 예상 비용(엔화)을 표시
+- **하루 최소 5곳, 가능하면 6~7곳** 배치 (맛집 2~3, 관광/쇼핑 2~3, 디저트/카페 1~2)
+- 점심 12~15시, 저녁 18~23시 (2차 술집/야타이 포함), 아침은 카페나 시장
+- 도보 20~30분 넘으면 대중교통(지하철/버스) 추천, 어떤 노선인지 description에 적기
+- 비 오는 날은 실내 (쇼핑몰, 전시, 지하상가, 백화점 디파지카) 위주
+- 1일차는 공항 도착 후 점심부터, 마지막 날은 오전만 (공항 이동 고려)
+- 하루 동선이 무리 없도록 같은 지역끼리 묶기 (텐진→다이묘→오호리, 하카타역→나카스 등)
+- 맛집, 디저트, 쇼핑, 관광명소, 전시, 야경을 균형 있게 매일 배치
+- 사용자가 저장한 맛집은 최우선으로 배치
+- 모든 장소에 예상 비용(엔화 숫자)을 costJpy로 표시
+- 각 장소의 description에 왜 유명한지, 뭐가 맛있는지, 추천 메뉴 등 2~3문장으로 상세히 적기
+- 편의점(세븐일레븐, 패밀리마트, 로손) 추천 간식이나 마트 쇼핑 팁도 description에 넣기
 
 도구를 사용해서:
 1. 먼저 날씨를 확인하세요
@@ -207,10 +210,10 @@ export async function runAgent(prefs: TripPreferences): Promise<AgentResult> {
   const toolCalls = [
     { name: "get_weather", fn: () => getWeather({ startDate, days: prefs.days }) },
     { name: "get_exchange_rate", fn: () => getExchangeRate() },
-    { name: "search_places_restaurant", fn: () => searchPlaces({ category: "restaurant", limit: 20 }) },
-    { name: "search_places_tourism", fn: () => searchPlaces({ category: "tourism", limit: 15 }) },
-    { name: "search_places_shopping", fn: () => searchPlaces({ category: "shopping", limit: 10 }) },
-    { name: "search_places_cafe", fn: () => searchPlaces({ category: "cafe", limit: 10 }) },
+    { name: "search_places_restaurant", fn: () => searchPlaces({ category: "restaurant", limit: 30 }) },
+    { name: "search_places_tourism", fn: () => searchPlaces({ category: "tourism", limit: 20 }) },
+    { name: "search_places_shopping", fn: () => searchPlaces({ category: "shopping", limit: 15 }) },
+    { name: "search_places_cafe", fn: () => searchPlaces({ category: "cafe", limit: 15 }) },
   ];
 
   const toolResults = await Promise.allSettled(
@@ -268,15 +271,19 @@ ${savedInfo}
 위 데이터를 바탕으로 ${prefs.days}일 여행 일정을 JSON으로 만들어주세요.
 반드시 아래 형식의 JSON만 출력하세요 (다른 텍스트 없이):
 
-{"itinerary":[{"day":1,"title":"1일차 제목","places":[{"name":"장소명","lat":33.59,"lng":130.40,"time":"12:00","category":"food","description":"설명","costJpy":1000}]}]}
+{"itinerary":[{"day":1,"title":"1일차 제목","places":[{"name":"장소명","lat":33.59,"lng":130.40,"time":"12:00","category":"food","timeSlot":"12:00~13:30","description":"이 가게는 돈코츠 라멘이 유명해요. 차슈가 입에서 녹고 면은 하카타식 가는 면. 카에다마(면 추가) 무료! 지하철 하카타역에서 도보 5분.","costJpy":1000}]}]}
 
-규칙:
-- 점심 12~15시, 저녁 18~23시
-- 1일차는 도착 후 점심부터
+중요 규칙:
+- **하루에 반드시 최소 5곳, 가능하면 6~7곳 배치** (적으면 안 됨!)
+- 점심 12~15시, 저녁 18~23시, 아침/브런치 9~11시
+- 1일차는 공항 도착 후 점심부터, 마지막 날은 오전만 (공항 이동)
 - 비 오는 날은 실내 위주
 - 도보 20분 넘으면 대중교통 추천을 description에 적기
 - 사용자가 저장한 맛집은 우선 배치
-- category는 food, dessert, shopping, tourism, temple, nature 중 하나`;
+- category는 food, dessert, shopping, tourism, temple, nature 중 하나
+- description은 반드시 2~3문장으로 상세하게 (추천 메뉴, 왜 유명한지, 교통편)
+- timeSlot은 "12:00~13:30" 형식으로 반드시 포함
+- costJpy는 반드시 숫자로 (1인 기준 예상 비용)`;
 
   const messages: GeminiMessage[] = [
     { role: "user", parts: [{ text: dataPrompt }] },
