@@ -24,6 +24,7 @@ export type Pin = {
   kind: string;
   order?: number;
   category?: string;
+  photo?: string;
 };
 
 type Props = {
@@ -52,17 +53,55 @@ async function koreanStyle() {
   const res = await fetch(STYLE_URL);
   const style = await res.json();
   for (const layer of style.layers ?? []) {
-    if (layer.type !== "symbol") continue;
-    // 도로명(transportation_name)은 일본어 원문만 있는 경우가 많아 끈다
-    if (layer["source-layer"] === "transportation_name") {
+    const src = layer["source-layer"] ?? "";
+
+    // 건물 라벨·아이콘 숨기기 (깔끔한 배경)
+    if (layer.type === "symbol" && (src === "poi" || src === "housenumber")) {
       layer.layout = { ...(layer.layout ?? {}), visibility: "none" };
       continue;
     }
-    // 지명·시설: 한글 → 영문 순서만. 일본어(name)로는 절대 떨어지지 않는다
-    layer.layout = {
-      ...(layer.layout ?? {}),
-      "text-field": ["coalesce", ["get", "name:ko"], ["get", "name_en"]],
-    };
+    // 도로명 숨기기
+    if (layer.type === "symbol" && src === "transportation_name") {
+      layer.layout = { ...(layer.layout ?? {}), visibility: "none" };
+      continue;
+    }
+    // 지명: 한글 → 영문. 일본어(name)로는 절대 떨어지지 않는다
+    if (layer.type === "symbol") {
+      layer.layout = {
+        ...(layer.layout ?? {}),
+        "text-field": ["coalesce", ["get", "name:ko"], ["get", "name_en"]],
+      };
+      continue;
+    }
+    // 바다·강 → 연한 하늘색
+    if (src === "water" && layer.type === "fill") {
+      layer.paint = { ...(layer.paint ?? {}), "fill-color": "#D4EEFF" };
+      continue;
+    }
+    // 육지 배경 → 흰색
+    if ((src === "landcover" || src === "landuse") && layer.type === "fill") {
+      const id = layer.id ?? "";
+      if (id.includes("wood") || id.includes("grass") || id.includes("park")) {
+        layer.paint = { ...(layer.paint ?? {}), "fill-color": "#E8F5E9", "fill-opacity": 0.4 };
+      } else {
+        layer.paint = { ...(layer.paint ?? {}), "fill-color": "#FAFAFA", "fill-opacity": 0.3 };
+      }
+      continue;
+    }
+    // 도로 → 옅은 회색
+    if (src === "transportation" && layer.type === "line") {
+      layer.paint = { ...(layer.paint ?? {}), "line-color": "#E0E0E0", "line-opacity": 0.7 };
+      continue;
+    }
+    // 건물 → 아주 옅게
+    if (src === "building" && layer.type === "fill") {
+      layer.paint = { ...(layer.paint ?? {}), "fill-color": "#F0F0F0", "fill-opacity": 0.4 };
+      continue;
+    }
+  }
+  // 전체 배경색을 흰색으로
+  if (style.layers?.[0]?.type === "background") {
+    style.layers[0].paint = { "background-color": "#FFFFFF" };
   }
   styleCache = style;
   return style as StyleSpecification;
@@ -105,7 +144,7 @@ export function FukuokaMap({ pins = [], day = 1, variant = "full" }: Props) {
           id: "route-line",
           type: "line",
           source: "route",
-          paint: { "line-color": "#3B82F6", "line-width": 3, "line-opacity": 0.7, "line-dasharray": [2, 3] },
+          paint: { "line-color": "#243746", "line-width": 2.5, "line-opacity": 0.5, "line-dasharray": [3, 4] },
         });
         setReady(true);
       });
@@ -151,23 +190,44 @@ export function FukuokaMap({ pins = [], day = 1, variant = "full" }: Props) {
       pins.forEach((pin, i) => {
         const el = document.createElement("div");
         el.className = "ct-pin";
+        el.style.cursor = "pointer";
+        const num = pin.order ?? i + 1;
         if (pin.category) {
           const pinUri = getPinDataUri(pin.category);
-          el.innerHTML = `<img src="${pinUri}" alt="${pin.emoji}" style="width:40px;height:50px;display:block;filter:drop-shadow(0 2px 3px rgba(0,0,0,0.15))"/><span class="ct-pin-num">${pin.order ?? i + 1}</span>`;
+          el.innerHTML = `<img src="${pinUri}" alt="${pin.emoji}" style="width:48px;height:62px;display:block;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.12));transition:transform 0.15s"/>` +
+            `<span style="position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;border-radius:9px;background:#243746;color:white;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid white;box-shadow:0 1px 3px rgba(0,0,0,0.2)">${num}</span>`;
         } else {
-          el.innerHTML = `<span class="ct-pin-emoji">${pin.emoji}</span><span class="ct-pin-num">${pin.order ?? i + 1}</span>`;
+          el.innerHTML = `<span class="ct-pin-emoji">${pin.emoji}</span>` +
+            `<span style="position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;border-radius:9px;background:#243746;color:white;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid white">${num}</span>`;
         }
+        el.style.position = "relative";
+
+        // 선택 강조
+        el.addEventListener("mouseenter", () => {
+          const img = el.querySelector("img");
+          if (img) img.style.transform = "scale(1.15)";
+          el.style.zIndex = "10";
+        });
+        el.addEventListener("mouseleave", () => {
+          const img = el.querySelector("img");
+          if (img) img.style.transform = "scale(1)";
+          el.style.zIndex = "";
+        });
 
         const gmapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(pin.name)}&center=${pin.lat},${pin.lng}`;
-        const popup = new Popup({ offset: 22, closeButton: false, closeOnClick: true }).setHTML(
-          `<div style="font-family:'Pretendard Variable',system-ui,sans-serif">
-             <strong style="font-size:13px;color:#1c1b1a">${pin.name}</strong>
+        const photoHtml = pin.photo
+          ? `<img src="${pin.photo}" alt="${pin.name}" style="width:100%;height:80px;object-fit:cover;border-radius:6px;margin-bottom:6px"/>`
+          : `<div style="width:100%;height:40px;background:#F5F5F5;border-radius:6px;margin-bottom:6px;display:flex;align-items:center;justify-content:center;color:#BDBDBD;font-size:11px">사진 없음</div>`;
+        const popup = new Popup({ offset: 30, closeButton: true, closeOnClick: true, maxWidth: "200px" }).setHTML(
+          `<div style="font-family:'Pretendard Variable',system-ui,sans-serif;padding:2px">
+             ${photoHtml}
+             <strong style="font-size:13px;color:#243746">${pin.name}</strong>
              <br/><span style="color:#838280;font-size:11px">${pin.kind}</span>
              <br/><a href="${gmapsUrl}" target="_blank" rel="noopener" style="color:#1A73E8;font-size:11px;font-weight:600;text-decoration:none">📍 구글 지도에서 보기</a>
            </div>`
         );
 
-        const marker = new Marker({ element: el, anchor: "center" })
+        const marker = new Marker({ element: el, anchor: "bottom" })
           .setLngLat([pin.lng, pin.lat])
           .setPopup(popup)
           .addTo(map);
@@ -204,7 +264,7 @@ export function FukuokaMap({ pins = [], day = 1, variant = "full" }: Props) {
     <div
       ref={containerRef}
       className={backdrop ? "ct-map h-full w-full" : "ct-map h-full w-full rounded-[20px]"}
-      style={{ background: "#f7f1e8" }}
+      style={{ background: "#FFFFFF" }}
     />
   );
 }
