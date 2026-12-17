@@ -258,8 +258,9 @@ export function Planner({ survey, onResetSurvey }: PlannerProps) {
         lng: alt.lng,
         category: alt.category,
         description: alt.description,
-        estimatedCost: alt.costJpy ? `${alt.costJpy.toLocaleString()}엔` : original.estimatedCost,
-      };
+        costJpy: alt.costJpy ?? 0,
+        estimatedCost: alt.costJpy ? `${alt.costJpy.toLocaleString()}엔` : (original.estimatedCost || "무료"),
+      } as typeof original;
       return { ...d, places: newPlaces };
     });
     const updated = { ...result, itinerary: newItinerary };
